@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>海平面上升模擬（臺灣示意模型）</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#08131d;color:#e8f2f8}
+header,main,footer{max-width:1040px;margin:auto;padding:16px}h1{font-size:clamp(1.5rem,5vw,2.3rem);margin:.2em 0}
+.sub,.note{color:#a9bfd0;line-height:1.65}.card{background:#0f2030;border:1px solid #23455e;border-radius:14px;padding:14px;margin:12px 0}
+canvas{display:block;width:100%;height:auto;max-height:76vh;border-radius:12px;background:#0a2c47}
+button,input{font:inherit}button{padding:9px 13px;border-radius:9px;border:1px solid #35607f;background:#14304a;color:#fff;cursor:pointer}
+button:hover,button.on{background:#1d6f9e}input[type=range]{width:100%;accent-color:#38b6e8;height:34px}
+.big{font-size:2rem;font-weight:800;color:#6fd3ff}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
+.stat{background:#0a1a28;border-radius:10px;padding:12px}.stat b{display:block;font-size:1.35rem;color:#7fd0ff}.stat span{color:#a9bfd0;font-size:.85rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.warn{border:2px solid #f5b942;background:#2a2110;border-radius:12px;padding:12px;line-height:1.7}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.88rem;color:#bcd}.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #23455e;text-align:left}.hit{color:#ff9d9d;font-weight:700}.safe{color:#8fe3a8}
+footer{color:#8fa8bf;font-size:.85rem;line-height:1.6}
+</style></head><body>
+<header><h1>🌊 海平面上升模擬 — 臺灣</h1>
+<p class="sub">拉動滑桿，看看海平面上升時，<b>示意高程模型</b>中哪些低窪地區會被淹沒。中央山脈高、西部平原低的地形趨勢是真的，但每一格的高度都是程式生成的近似值。</p></header>
+<main>
+<section class="card warn"><b>⚠️ 重要說明：這是示意模型，非官方淹水潛勢圖。</b>
+地形採用程序化簡化高程模型（非真實 DEM 數值地形模型），未計堤防、排水、潮汐、暴潮、地層下陷與河川洪水；人口暴露為粗略估計。請勿用於購屋、保險、避難或任何防災決策，正式資訊請查內政部／經濟部水利署淹水潛勢圖。</section>
+<section class="card">
+<div class="row" style="justify-content:space-between"><div>海平面上升：<span class="big" id="levelLabel">+1.0 m</span></div>
+<div class="row" id="presets">
+<button data-level="0">現在（0 m）</button><button data-level="1">+1 m</button><button data-level="3">+3 m</button><button data-level="5">+5 m</button><button data-level="10">極端 +10 m</button>
+</div></div>
+<input id="level" type="range" min="0" max="12" step="0.1" value="1" aria-label="海平面上升公尺數">
+<div class="row" style="justify-content:space-between;color:#a9bfd0"><span>0 m</span><span>3 m</span><span>6 m</span><span>9 m</span><span>12 m</span></div>
+</section>
+<section class="card"><canvas id="map" width="720" height="860" aria-label="臺灣示意地圖與淹沒範圍"></canvas>
+<p class="legend"><span><i class="sw" style="background:#1b6fd1"></i>淹沒（高程 ≤ 海平面）</span>
+<span><i class="sw" style="background:#7ec850"></i>低地平原</span><span><i class="sw" style="background:#c9b458"></i>丘陵</span>
+<span><i class="sw" style="background:#8a6b4a"></i>山地</span><span><i class="sw" style="background:#e8e4da"></i>高山</span>
+<span><i class="sw" style="background:#0a2c47"></i>海洋</span></p></section>
+<section class="card"><h2>影響估計（示意模型）</h2><div class="stats">
+<div class="stat"><span>淹沒面積占陸地</span><b id="areaPct">—</b></div>
+<div class="stat"><span>淹沒面積約</span><b id="areaKm2">—</b></div>
+<div class="stat"><span>人口暴露粗估</span><b id="popExposed">—</b></div>
+<div class="stat"><span>人口暴露占全臺約</span><b id="popPct">—</b></div>
+<div class="stat"><span>未淹沒陸地約</span><b id="dryKm2">—</b></div>
+</div><p class="note" id="interpret"></p></section>
+<section class="card"><h2>主要城市示意高程（約略）</h2><div style="overflow-x:auto"><table>
+<thead><tr><th>城市</th><th>示意高程約</th><th>在此海平面下</th></tr></thead><tbody id="cityTable"></tbody></table></div>
+<p class="note">城市高程為市區約略代表值，同一城市內各地高低差異很大；「受影響」僅表示示意高程低於所選海平面，不代表全市淹水。</p></section>
+</main>
+<footer>免責聲明：本頁為氣候教育示意工具，採用程序化簡化高程與人口密度模型（模擬／約略資料），非官方淹水潛勢圖、非真實 DEM，不可作為防災、購屋、保險或政策依據。實際風險請以政府公開資料與專業評估為準。</footer>
+<script>
+"use strict";
+// 簡化臺灣本島輪廓 [lon,lat]（示意）
+const ISLAND=[[121.95,25.30],[122.00,25.02],[121.92,24.82],[121.87,24.55],[121.80,24.15],[121.65,23.85],[121.45,23.55],[121.28,23.15],[121.18,22.75],[121.05,22.55],[120.90,22.15],[120.75,21.95],[120.72,21.90],[120.80,22.15],[120.65,22.45],[120.30,22.60],[120.15,22.95],[120.05,23.25],[120.10,23.55],[120.15,23.85],[120.35,24.15],[120.55,24.45],[120.85,24.75],[121.10,24.95],[121.35,25.15],[121.65,25.28],[121.85,25.32]];
+const BOUNDS={lonMin:119.85,lonMax:122.15,latMin:21.75,latMax:25.45};
+const NX=92,NY=148,TOTAL_AREA_KM2=36193,TOTAL_POP=23400000;
+const CITIES=[{name:"臺北",lat:25.03,lon:121.56,elev:10},{name:"新北（板橋）",lat:25.01,lon:121.46,elev:12},
+{name:"桃園",lat:24.99,lon:121.30,elev:100},{name:"新竹",lat:24.80,lon:120.97,elev:30},
+{name:"臺中",lat:24.14,lon:120.68,elev:80},{name:"彰化",lat:24.08,lon:120.54,elev:15},
+{name:"嘉義",lat:23.48,lon:120.45,elev:30},{name:"臺南",lat:22.99,lon:120.21,elev:10},
+{name:"高雄",lat:22.62,lon:120.31,elev:10},{name:"屏東",lat:22.67,lon:120.49,elev:25},
+{name:"宜蘭",lat:24.76,lon:121.75,elev:10},{name:"花蓮",lat:23.97,lon:121.60,elev:20},
+{name:"臺東",lat:22.76,lon:121.14,elev:15},{name:"南投",lat:23.91,lon:120.69,elev:380}];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function pointInPolygon(lon,lat,poly){let inside=false;
+ for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];
+  if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside;}return inside;}
+function isLand(lat,lon){return pointInPolygon(lon,lat,ISLAND);}
+// 中央山脊經度隨緯度變化（示意）：北偏東、南偏西
+function ridgeLon(lat){return 121.25-0.16*(25.3-lat);}
+function elevationAt(lat,lon){
+ if(!isLand(lat,lon))return -50;
+ const ridge=ridgeLon(lat),d=lon-ridge; // 負=山脊以西
+ let e;
+ if(d<0){ // 西側：平原→丘陵→高山，距離越遠越低
+   const div=Math.max(0.85,1.25-0.18*(24-lat));const t=clamp(1+d/div,0,1); // 山脊=1，西岸≈0（南部平原較窄）
+   e=0.5+55*Math.pow(t,1.5)+3550*Math.pow(t,6);
+ }else{ // 東側陡降
+   const t=clamp(1-d/0.75,0,1);
+   e=1+60*t*t+3340*Math.pow(t,4);
+ }
+ // 臺北盆地與蘭陽平原壓低（示意）
+ const basin=(clat,clon,r,cap)=>{const dd=Math.hypot(lat-clat,(lon-clon)*1.05);
+   if(dd<r)e=Math.min(e,cap+(e-cap)*(dd/r));};
+ basin(25.05,121.55,0.28,14);basin(24.72,121.72,0.30,10);
+ basin(23.95,121.55,0.22,45);basin(22.75,121.12,0.24,40);
+ // 確定性微起伏，避免過度平滑
+ e+=Math.sin(lat*37.7)*Math.cos(lon*41.3)*Math.min(60,e*0.05+0.3);
+ return Math.max(0.2,e);
+}
+// 人口權重：低地 + 都會中心高斯（示意密度）
+const POP_CENTERS=[{lat:25.03,lon:121.52,w:9},{lat:24.15,lon:120.67,w:5},{lat:22.95,lon:120.25,w:4.2},
+{lat:22.63,lon:120.32,w:5},{lat:24.95,lon:121.25,w:3.4},{lat:24.80,lon:120.97,w:2.2},{lat:23.48,lon:120.45,w:1.6}];
+function populationWeight(lat,lon,elev){
+ if(elev<0)return 0;
+ let w=elev<30?1.0:elev<100?0.45:elev<400?0.12:elev<1000?0.03:0.004;
+ POP_CENTERS.forEach(c=>{const d2=(lat-c.lat)**2+((lon-c.lon)*1.05)**2;w+=c.w*Math.exp(-d2/0.035);});
+ return w;
+}
+// 預先建格網
+const CELLS=[];
+for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){
+ const lon=BOUNDS.lonMin+(i+0.5)/NX*(BOUNDS.lonMax-BOUNDS.lonMin);
+ const lat=BOUNDS.latMax-(j+0.5)/NY*(BOUNDS.latMax-BOUNDS.latMin);
+ if(!isLand(lat,lon))continue;
+ const elev=elevationAt(lat,lon);
+ CELLS.push({i,j,lat,lon,elev,popW:populationWeight(lat,lon,elev)});
+}
+const TOTAL_POP_W=CELLS.reduce((s,c)=>s+c.popW,0);
+function computeImpact(level){
+ let flooded=0,popW=0;
+ CELLS.forEach(c=>{if(c.elev<=level){flooded++;popW+=c.popW;}});
+ const areaPct=CELLS.length?flooded/CELLS.length*100:0;
+ const areaKm2=TOTAL_AREA_KM2*areaPct/100;
+ const pop=TOTAL_POP*(TOTAL_POP_W?popW/TOTAL_POP_W:0);
+ return{level,landCells:CELLS.length,floodedCells:flooded,areaPct,areaKm2,
+  dryKm2:TOTAL_AREA_KM2-areaKm2,popExposed:pop,popPct:TOTAL_POP?pop/TOTAL_POP*100:0};
+}
+function classifyCell(elev,level){
+ if(elev<0)return"sea";if(elev<=level)return"flooded";
+ if(elev<50)return"plain";if(elev<400)return"hill";if(elev<2000)return"mountain";return"alpine";
+}
+const COLORS={sea:"#0a2c47",flooded:"#1b6fd1",plain:"#7ec850",hill:"#c9b458",mountain:"#8a6b4a",alpine:"#e8e4da"};
+const state={level:1};
+const $=id=>document.getElementById(id);
+function fmtPop(n){return n>=10000?"約 "+(n/10000).toFixed(1)+" 萬人":"約 "+Math.round(n).toLocaleString()+" 人";}
+function interpret(r){
+ if(r.level<=0)return"目前海平面基準下，示意模型中幾乎無陸地低於海平面（沿岸低窪處仍可能因潮汐與暴潮淹水，本模型未計）。";
+ if(r.level<=1)return"上升約 1 公尺時，西部沿海與河口低地首當其衝；實際影響取決於堤防與排水，本示意模型未計防護設施。";
+ if(r.level<=3)return"上升約 3 公尺屬嚴重情境，西部平原大片低地在模型中被淹沒；這不是預測，而是壓力測試式的示意。";
+ return"這是極端假設情境（非預測），用來理解地形脆弱度；模型未計任何防護、遷移與適應措施。";
+}
+function draw(){
+ const cv=$("map");if(!cv||!cv.getContext)return;const ctx=cv.getContext("2d");if(!ctx)return;
+ const W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);ctx.fillStyle=COLORS.sea;ctx.fillRect(0,0,W,H);
+ const cw=W/NX,ch=H/NY;
+ CELLS.forEach(c=>{ctx.fillStyle=COLORS[classifyCell(c.elev,state.level)];
+  ctx.fillRect(c.i*cw,c.j*ch,cw+0.6,ch+0.6);});
+ // 海岸線
+ ctx.strokeStyle="rgba(255,255,255,.65)";ctx.lineWidth=1.6;ctx.beginPath();
+ ISLAND.forEach((p,idx)=>{const x=(p[0]-BOUNDS.lonMin)/(BOUNDS.lonMax-BOUNDS.lonMin)*W;
+  const y=(BOUNDS.latMax-p[1])/(BOUNDS.latMax-BOUNDS.latMin)*H;idx?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+ ctx.closePath();ctx.stroke();
+ // 城市標記
+ ctx.font="bold 15px system-ui";
+ CITIES.forEach(c=>{const x=(c.lon-BOUNDS.lonMin)/(BOUNDS.lonMax-BOUNDS.lonMin)*W;
+  const y=(BOUNDS.latMax-c.lat)/(BOUNDS.latMax-BOUNDS.latMin)*H;
+  ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fillStyle=c.elev<=state.level?"#ff6b6b":"#fff";ctx.fill();
+  ctx.strokeStyle="#08131d";ctx.stroke();ctx.fillStyle="#fff";ctx.fillText(c.name,x+7,y+5);});
+ ctx.fillStyle="rgba(255,255,255,.85)";ctx.font="14px system-ui";
+ ctx.fillText("示意地形，非真實 DEM",14,24);
+}
+function render(){
+ const r=computeImpact(state.level);
+ $("levelLabel").textContent="+"+state.level.toFixed(1)+" m";
+ $("areaPct").textContent=r.areaPct.toFixed(1)+" %";
+ $("areaKm2").textContent="約 "+Math.round(r.areaKm2).toLocaleString()+" km²";
+ $("popExposed").textContent=fmtPop(r.popExposed);
+ $("popPct").textContent=r.popPct.toFixed(1)+" %";
+ $("dryKm2").textContent="約 "+Math.round(r.dryKm2).toLocaleString()+" km²";
+ $("interpret").textContent=interpret(r);
+ $("cityTable").innerHTML=CITIES.map(c=>{const hit=c.elev<=state.level;
+  return"<tr><td>"+c.name+"</td><td>約 "+c.elev+" m</td><td class=\""+(hit?"hit":"safe")+"\">"+(hit?"⚠️ 示意高程低於海平面":"高於所選海平面")+"</td></tr>";}).join("");
+ document.querySelectorAll("#presets button").forEach(b=>b.classList.toggle("on",Math.abs(+b.dataset.level-state.level)<1e-9));
+ draw();
+}
+function setLevel(v){state.level=clamp(+v||0,0,12);$("level").value=state.level;render();}
+function init(){
+ $("level").addEventListener("input",e=>{state.level=+e.target.value;render();});
+ document.querySelectorAll("#presets button").forEach(b=>b.addEventListener("click",()=>setLevel(+b.dataset.level)));
+ render();
+}
+window.__app={ISLAND,BOUNDS,CELLS,CITIES,state,isLand,pointInPolygon,ridgeLon,elevationAt,populationWeight,computeImpact,classifyCell,fmtPop,setLevel,render,draw,TOTAL_AREA_KM2,TOTAL_POP};
+init();
+</script></body></html>
